@@ -173,7 +173,7 @@ h2{font-size:clamp(1.55rem,3.5vw,2.2rem);font-weight:900;color:var(--navy);margi
 <div class="form-card" id="triage-form">
 <div class="form-title">Get Your 3 Options</div>
 <div class="form-promise">Free to ask. No obligation.</div>
-<div class="walkthrough-note">Our online form is not turned on yet. Please call <a href="tel:+19044687335">(904) 468-7335</a></div>
+
 <div class="progress-container"><div class="progress-bar" id="progress-bar"></div></div>
 <form id="lead-form" novalidate>
 <div id="step-1"><p class="step-label">What's going on with the house?</p>
@@ -213,14 +213,15 @@ h2{font-size:clamp(1.55rem,3.5vw,2.2rem);font-weight:900;color:var(--navy);margi
 <p>Text frequency varies. Message and data rates may apply. Reply STOP to stop texts or HELP for help.</p>
 <p>All choices are optional. Consent is not a condition of submitting this form, getting an offer, buying goods or services, or selling a property. Help: <a href="mailto:info@procashbuyers.com">info@procashbuyers.com</a>.</p>
 <p><a href="/privacy-policy/">Privacy Policy</a> &middot; <a href="/privacy-policy/#sms-terms">SMS Terms &amp; Conditions</a></p></fieldset>
+<p id="submit-error" role="alert" class="hidden">Please call (904) 468-7335.</p>
 <button type="submit" class="btn-primary">Get My 3 Written Options</button>
 <p class="risk-line">No pressure. If listing would net you more, we'll say so.</p>
 <button type="button" class="btn-back" onclick="goStep(2)">&larr; Change timing</button>
 </div>
 
 <div id="step-ok" class="hidden" style="padding:28px 0;text-align:center" role="status">
-<h3 style="color:var(--navy);font-weight:900;font-size:1.4rem">Please call (904) 468-7335</h3>
-<p>Our online form is not turned on yet. Your details were <strong>not sent</strong> and not saved.</p>
+<h3 style="color:var(--navy);font-weight:900;font-size:1.4rem">Thank you!</h3>
+<p>We received your request and will be in touch.</p>
 <a href="tel:+19044687335" class="btn-primary" style="margin-top:16px">Call (904) 468-7335</a>
 </div>
 </form>
@@ -317,6 +318,11 @@ h2{font-size:clamp(1.55rem,3.5vw,2.2rem);font-weight:900;color:var(--navy);margi
 <p class="modal-note">Private details are blacked out. Price $100,000: $5,000 down, $95,000 seller-financed at 0% interest, $500 a month. Duval County. Closed directly between the two parties, with no title or settlement fees.</p></div></div>
 <script>
 var S={sit:'',time:''};
+var busy=false;
+var WEBHOOK_URL='https://services.leadconnectorhq.com/hooks/KTrLkftu63ir51NcLOfP/webhook-trigger/ed2db401-661d-4d27-8457-6b8ab5d54dcf';
+var tracking={};
+var query=new URLSearchParams(location.search);
+['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','fbclid'].forEach(function(key){tracking[key]=(query.get(key)||'').replace(/[<>'"]/g,'')});
 var REASSURE={'Inherited':"You're not alone. We've helped heirs before, calmly and with a written plan.",
 'Tenants':"We can keep it respectful and still get you out cleanly.",
 'Code Violations':"We've cleared code issues at closing before. Let's look at your options.",
@@ -332,10 +338,11 @@ function setTime(v,b){S.time=v;$('h-time').value=v;pick(b);setTimeout(function()
 function skipTo3(){S.sit=S.sit||'Skipped';S.time='Skipped - phone';$('h-sit').value=S.sit;$('h-time').value=S.time;goStep(3)}
 $('phone').addEventListener('input',function(e){var x=e.target.value.replace(/\D/g,'').match(/(\d{0,3})(\d{0,3})(\d{0,4})/);
   e.target.value=!x[2]?x[1]:'('+x[1]+') '+x[2]+(x[3]?'-'+x[3]:'')});
-/* The form checks the fields and then asks the visitor to call. Nothing is sent or saved. */
+
 $('lead-form').addEventListener('submit',function(e){
   e.preventDefault();
-  if($('hp').value.trim())return;
+  if(busy||$('hp').value.trim())return;
+  $('submit-error').classList.add('hidden');
   document.querySelectorAll('.input-error').forEach(function(x){x.style.display='none'});
   document.querySelectorAll('.input-group input').forEach(function(x){x.classList.remove('err')});
   var bad=false;
@@ -345,7 +352,31 @@ $('lead-form').addEventListener('submit',function(e){
   if($('phone').value.replace(/\D/g,'').length<10)fail('phone','err-phone');
   var m=$('email').value.trim();
   if(m&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m))fail('email','err-email');
-  if(!bad)goStep('ok');
+  if(bad)return;
+  busy=true;
+  var btn=e.target.querySelector('button[type="submit"]');
+  btn.disabled=true;btn.textContent='Sending…';
+  var payload={
+    sms_service_consent:$('sms-service').checked,
+    sms_marketing_consent:$('sms-marketing').checked,
+    automated_voice_consent:$('voice-consent').checked,
+    consent_version:'2026-12-31-v1',
+    consent_method:'optional_unchecked_website_checkboxes',
+    consent_disclosure:$('permissions').innerText,
+    consent_page_url:'https://webuyhomesinfl.com/',
+    consent_recorded_at:new Date().toISOString(),
+    situation:S.sit,timeline:S.time,address:$('address').value.trim(),
+    name:$('name').value.trim(),email:m,phone:$('phone').value.trim(),
+    how_heard:$('source').value,source:'We Buy Homes in Florida',brand:'We Buy Homes in Florida',
+    utm_source:tracking.utm_source||'We Buy Homes in Florida',utm_medium:tracking.utm_medium,
+    utm_campaign:tracking.utm_campaign,utm_term:tracking.utm_term,utm_content:tracking.utm_content,
+    gclid:tracking.gclid,fbclid:tracking.fbclid,page_url:'https://webuyhomesinfl.com/',
+    submitted_at:new Date().toISOString()
+  };
+  fetch(WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    .then(function(res){if(!res.ok)throw new Error('Webhook failed');goStep('ok')})
+    .catch(function(){ $('submit-error').classList.remove('hidden') })
+    .finally(function(){busy=false;btn.disabled=false;btn.textContent='Get My 3 Written Options'});
 });
 function togFaq(b){var o=b.parentElement.classList.toggle('open');b.setAttribute('aria-expanded',o)}
 function openM(i){$(i).classList.add('on');document.body.style.overflow='hidden';$(i).querySelector('.modal-x').focus()}
